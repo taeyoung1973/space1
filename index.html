@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>우주 안전운전 레이싱 - 스페이스 하이웨이 드라이빙 스쿨</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans KR & Jua (크고 선명한 한글 폰트) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js (외부 음원 URL 없이 효과음 합성) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0f9ff;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .font-title {
+            font-family: 'Jua', sans-serif;
+        }
+
+        /* 전체 화면 반응형 컨테이너 */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(180deg, #e0f2fe 0%, #f8fafc 100%);
+        }
+
+        #canvas-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-width: 760px;
+            margin: 0 auto;
+            overflow: hidden;
+            box-shadow: 0 12px 32px -5px rgba(14, 165, 233, 0.28);
+            background-color: #090d16;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 대형 터치 버튼 입체 효과 */
+        .control-btn {
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18);
+        }
+
+        .control-btn:active, .control-btn.pressed {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+        }
+
+        /* 출발 버튼 펄스 강조 애니메이션 */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); }
+            50% { box-shadow: 0 0 0 14px rgba(14, 165, 233, 0); }
+        }
+        .start-btn-glow {
+            animation: pulseGlow 2s infinite;
+        }
+
+        /* 사고 발생 경고 테두리 점멸 */
+        @keyframes sirenFlash {
+            0%, 100% { border-color: #ef4444; box-shadow: 0 0 28px rgba(239, 68, 68, 0.65); }
+            50% { border-color: #38bdf8; box-shadow: 0 0 28px rgba(56, 189, 248, 0.65); }
+        }
+        .siren-border {
+            border-width: 6px;
+            animation: sirenFlash 0.6s infinite;
+        }
+
+        /* 오답 노트 스크롤바 */
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 상단 상태 바 (점수, 미션 진행도, 남은 시간, 전면 카메라 모드) -->
+    <header class="w-full max-w-[760px] mx-auto bg-white/95 backdrop-blur-sm border-b-2 border-sky-200 px-3 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between z-20 shrink-0">
+        <div class="flex items-center gap-2 sm:gap-3">
+            <span class="text-2xl sm:text-3xl">🚀</span>
+            <div>
+                <h1 class="font-title text-lg sm:text-2xl text-sky-700 leading-none">우주 안전운전 레이싱</h1>
+                <p class="text-[11px] sm:text-xs text-slate-500 font-bold mt-0.5">스페이스 하이웨이 교통질서 교육</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-3">
+            <!-- 안전 점수 -->
+            <div class="bg-sky-50 border border-sky-200 rounded-xl px-2.5 py-1 sm:px-3.5 text-center">
+                <span class="block text-[10px] sm:text-xs text-sky-600 font-bold">안전 점수</span>
+                <span id="hud-score" class="text-sm sm:text-lg font-black text-sky-900">0점</span>
+            </div>
+            <!-- 미션 진행 -->
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1 sm:px-3.5 text-center">
+                <span class="block text-[10px] sm:text-xs text-emerald-600 font-bold">미션 진행</span>
+                <span id="hud-progress" class="text-sm sm:text-lg font-black text-emerald-800">0 / 12</span>
+            </div>
+            <!-- 제한 시간 (보통 난이도: 120초) -->
+            <div class="bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1 sm:px-3.5 text-center hidden xs:block sm:block">
+                <span class="block text-[10px] sm:text-xs text-amber-600 font-bold">남은 시간</span>
+                <span id="hud-timer" class="text-sm sm:text-lg font-black text-amber-800">120초</span>
+            </div>
+            <!-- 선택 기능: 전면 카메라 모드 버튼 -->
+            <button id="btn-webcam-toggle" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-bold flex items-center gap-1 transition">
+                <span>📷</span>
+                <span class="hidden sm:inline">카메라 모드</span>
+                <span id="webcam-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 우주 하이웨이 캔버스 영역 -->
+    <main id="canvas-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 실시간 주행 안내 배너 -->
+        <div id="live-banner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 w-[92%] max-w-md bg-amber-400 text-slate-900 font-black text-sm sm:text-lg px-4 py-2.5 rounded-2xl shadow-lg border-2 border-white text-center z-10 transition-all">
+            ⚠️ 전방에 레이저 횡단보도! 브레이크(스페이스바)로 정지하세요!
+        </div>
+
+        <!-- 전면 카메라 PIP 미리보기 (카메라 모드 활성화 시에만 표시, 전면 카메라 + playsinline + muted 적용) -->
+        <div id="webcam-pip" class="hidden absolute top-3 right-3 w-28 sm:w-36 bg-slate-900/90 rounded-2xl p-1.5 border-2 border-sky-400 shadow-lg z-10 text-center">
+            <video id="webcam-video" playsinline muted autoplay class="w-full h-20 sm:h-24 object-cover rounded-xl transform -scale-x-100 bg-black"></video>
+            <p id="webcam-guide" class="text-[11px] text-white font-bold mt-1 leading-tight">고개를 좌/우로 기울이세요</p>
+        </div>
+
+        <!-- 1. 첫 시작 화면 (즉시 출발 가능하도록 대형 '지금 바로 출발하기' 버튼 전면 배치) -->
+        <div id="screen-start" class="absolute inset-0 bg-white/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-7 z-30 text-center overflow-y-auto">
+            <div class="w-16 h-16 sm:w-20 sm:h-20 bg-sky-100 rounded-3xl flex items-center justify-center text-4xl sm:text-5xl mb-3 shadow-inner">
+                🛸
+            </div>
+            <h2 class="font-title text-3xl sm:text-5xl text-sky-700 mb-1.5">우주 안전운전 레이싱</h2>
+            <p class="text-sm sm:text-lg text-slate-600 font-bold mb-4 max-w-md break-keep">
+                시안 네온 우주 하이웨이를 달리며 운석을 피하고,<br>우주 교통질서 미션을 모두 통과하세요!
+            </p>
+
+            <!-- 가장 크고 명확한 즉시 출발 버튼 -->
+            <button id="btn-start-game" type="button" class="start-btn-glow w-full max-w-md bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-title text-2xl sm:text-4xl py-4 sm:py-5 px-8 rounded-3xl shadow-2xl transform transition hover:scale-[1.03] active:scale-95 mb-2">
+                🚀 지금 바로 출발하기
+            </button>
+            <p class="text-xs sm:text-sm text-sky-600 font-black mb-5">
+                ⌨️ 키보드 <b>[스페이스바]</b> 또는 <b>[엔터키]</b>를 눌러도 바로 출발합니다!
+            </p>
+
+            <!-- 간결한 조작법 요약 카드 -->
+            <div class="w-full max-w-lg bg-sky-50 border-2 border-sky-200 rounded-2xl p-3.5 sm:p-4 text-left space-y-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm font-bold text-slate-700">
+                    <div class="bg-white p-2.5 rounded-xl border border-sky-100 flex items-center gap-2">
+                        <span class="text-xl">◀▶</span>
+                        <div>
+                            <div class="text-sky-700 font-black">차선(궤도) 변경</div>
+                            <div class="text-[11px] text-slate-500">트랙 클릭·터치 / 방향키(A·D) / 하단 버튼</div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-2.5 rounded-xl border border-sky-100 flex items-center gap-2">
+                        <span class="text-xl">🛑</span>
+                        <div>
+                            <div class="text-rose-600 font-black">정지 (브레이크)</div>
+                            <div class="text-[11px] text-slate-500">스페이스바 / 하단 정지 버튼 꾹 누르기</div>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-[11px] sm:text-xs text-emerald-700 font-bold bg-emerald-50 p-2 rounded-xl border border-emerald-200 text-center">
+                    💡 레이저 횡단보도 앞에서는 반드시 일시정지하고, 앞 우주순양함과 안전거리를 유지하세요!
+                </p>
+            </div>
+        </div>
+
+        <!-- 2. 교통질서 퀴즈 미션 팝업 -->
+        <div id="screen-quiz" class="hidden absolute inset-0 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 z-30">
+            <div class="bg-white w-full max-w-lg rounded-3xl p-5 sm:p-7 shadow-2xl border-4 border-sky-400">
+                <div class="flex items-center justify-between mb-3">
+                    <span id="quiz-badge" class="bg-sky-100 text-sky-800 text-xs sm:text-sm font-black px-3 py-1 rounded-full">
+                        🛸 우주 교통질서 미션 1 / 12
+                    </span>
+                    <span class="text-2xl">🧑‍🚀</span>
+                </div>
+                <h3 id="quiz-question" class="text-lg sm:text-2xl font-black text-slate-800 leading-snug mb-5 break-keep">
+                    여기에 교통안전 질문이 표시됩니다.
+                </h3>
+                <div id="quiz-options" class="space-y-3">
+                    <!-- 선택지 버튼 동적 생성 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. 안전사고 발생 즉시 스톱 피드백 모달 -->
+        <div id="screen-accident" class="hidden absolute inset-0 bg-rose-950/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 z-40">
+            <div class="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl siren-border text-center">
+                <div class="text-5xl sm:text-6xl mb-2">🚨</div>
+                <span class="inline-block bg-rose-100 text-rose-700 font-black text-sm sm:text-base px-4 py-1 rounded-full mb-2">
+                    안전사고 발생! 주행 즉시 정지
+                </span>
+                <h3 id="accident-title" class="font-title text-2xl sm:text-3xl text-rose-600 mb-3">
+                    레이저 횡단보도 일시정지 위반!
+                </h3>
+                <div class="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 mb-6 text-left">
+                    <p class="text-xs font-black text-rose-500 mb-1">📖 사고 원인 및 올바른 안전운전 수칙</p>
+                    <p id="accident-desc" class="text-sm sm:text-lg font-bold text-slate-800 leading-relaxed break-keep whitespace-pre-line">
+                        횡단보도 앞에서는 반드시 일시정지하여 보행자를 보호해야 합니다.
+                    </p>
+                </div>
+                <button id="btn-to-result" type="button" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-title text-xl sm:text-2xl py-3.5 px-6 rounded-2xl shadow-lg transition active:scale-95">
+                    📊 최종 점수 및 오답 목록 보기
+                </button>
+            </div>
+        </div>
+
+        <!-- 4. 최종 결과 및 오답 노트 화면 -->
+        <div id="screen-result" class="hidden absolute inset-0 bg-white/98 backdrop-blur-md flex flex-col p-4 sm:p-7 z-40 overflow-y-auto custom-scroll">
+            <div class="max-w-lg w-full mx-auto flex-1 flex flex-col justify-between">
+                <div>
+                    <div class="text-center mb-4">
+                        <div id="result-emoji" class="text-5xl sm:text-6xl mb-1.5">🏆</div>
+                        <h2 id="result-headline" class="font-title text-3xl sm:text-4xl text-sky-700">우주 안전운전 완주 성공!</h2>
+                        <p id="result-sub" class="text-sm sm:text-base text-slate-500 font-bold mt-1">수고하셨습니다! 오늘의 안전운전 학습 결과입니다.</p>
+                    </div>
+
+                    <!-- 점수 & 맞힌 개수 요약 -->
+                    <div class="grid grid-cols-2 gap-3 mb-4">
+                        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 text-center">
+                            <span class="block text-xs sm:text-sm font-bold text-sky-600">최종 안전 점수</span>
+                            <span id="result-score" class="text-2xl sm:text-4xl font-black text-sky-900">1,200점</span>
+                        </div>
+                        <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 text-center">
+                            <span class="block text-xs sm:text-sm font-bold text-emerald-600">맞힌 문제 개수</span>
+                            <span id="result-correct" class="text-2xl sm:text-4xl font-black text-emerald-800">12 / 12개</span>
+                        </div>
+                    </div>
+
+                    <!-- 틀린 문제 및 사고 원인 목록 -->
+                    <div class="mb-4">
+                        <h3 class="text-base sm:text-lg font-black text-slate-800 mb-2 flex items-center gap-1.5">
+                            <span>📝</span> 틀린 문제 및 안전사고 복습 목록
+                        </h3>
+                        <div id="result-wrong-list" class="space-y-2.5 max-h-52 sm:max-h-60 overflow-y-auto custom-scroll pr-1">
+                            <!-- 동적 오답 카드 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 다시 하기 버튼 -->
+                <button id="btn-restart" type="button" class="w-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-title text-2xl sm:text-3xl py-4 rounded-3xl shadow-xl transition transform hover:scale-[1.02] active:scale-95 shrink-0">
+                    🔄 다시 하기
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- 하단 대형 터치/마우스 컨트롤 패드 (노트북 & 태블릿 최적화) -->
+    <footer class="w-full max-w-[760px] mx-auto bg-white border-t-2 border-sky-200 px-3 py-2.5 sm:px-5 sm:py-3 z-20 shrink-0">
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <!-- 왼쪽 차선 이동 -->
+            <button id="btn-left" type="button" class="control-btn bg-sky-100 hover:bg-sky-200 active:bg-sky-300 text-sky-900 border-2 border-sky-300 rounded-2xl py-3 sm:py-3.5 flex flex-col items-center justify-center">
+                <span class="text-2xl sm:text-3xl leading-none">◀</span>
+                <span class="text-sm sm:text-base font-black mt-1">왼쪽</span>
+            </button>
+
+            <!-- 정지(브레이크) -->
+            <button id="btn-brake" type="button" class="control-btn bg-rose-500 hover:bg-rose-600 active:bg-rose-700 text-white border-2 border-rose-600 rounded-2xl py-3 sm:py-3.5 flex flex-col items-center justify-center">
+                <span class="text-2xl sm:text-3xl leading-none">🛑</span>
+                <span class="text-sm sm:text-base font-black mt-1">정지(브레이크)</span>
+            </button>
+
+            <!-- 오른쪽 차선 이동 -->
+            <button id="btn-right" type="button" class="control-btn bg-sky-100 hover:bg-sky-200 active:bg-sky-300 text-sky-900 border-2 border-sky-300 rounded-2xl py-3 sm:py-3.5 flex flex-col items-center justify-center">
+                <span class="text-2xl sm:text-3xl leading-none">▶</span>
+                <span class="text-sm sm:text-base font-black mt-1">오른쪽</span>
+            </button>
+        </div>
+    </footer>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * [선생님 수정 영역] 우주 안전운전 교육 퀴즈 데이터 (QUIZ_DATA)
+ * ----------------------------------------------------------------------------
+ * - 아래 배열의 문제를 수정하거나 새 문제를 추가하면 게임에 즉시 반영됩니다.
+ * - 각 항목 작성 규칙:
+ *   question    : 화면에 표시될 상황 및 질문 (문자열)
+ *   options     : 보기 선택지 배열 (2~3개 권장)
+ *   answer      : 정답 번호 (0부터 시작! 첫 번째 보기가 정답이면 0, 두 번째는 1, 세 번째는 2)
+ *   explanation : 정답 해설 및 오답 노트에서 학생들에게 보여줄 안전운전 설명
+ * ============================================================================
+ */
+const QUIZ_DATA = [
+    {
+        question: "우주 레이저 횡단보도 앞에 우주복 보행자(🧑‍🚀)가 건너려고 서 있습니다. 올바른 운전 행동은?",
+        options: [
+            "보행자가 아직 발을 내딛지 않았으니 부스터를 켜고 빠르게 지나간다.",
+            "횡단보도 정지선 앞에 반드시 일시정지하여 보행자가 안전하게 건너도록 기다린다.",
+            "경적을 크게 울려 보행자에게 멈추라고 신호한다."
+        ],
+        answer: 1,
+        explanation: "도로교통법상 보행자가 횡단보도를 건너고 있거나 '건너려고 하는 때'에는 반드시 정지선 앞에 일시정지해야 합니다."
+    },
+    {
+        question: "어린이 우주정거장(스쿨존) 구역을 통과할 때 지켜야 할 제한속도와 안전 수칙은?",
+        options: [
+            "시속 30km 이하로 서행하며, 신호등 없는 횡단보도 앞에서는 보행자가 없어도 일시정지한다.",
+            "어린이가 보이지 않으면 시속 60km로 달려도 된다.",
+            "비상등을 켜고 최대한 빨리 스쿨존을 빠져나간다."
+        ],
+        answer: 0,
+        explanation: "어린이 보호구역(스쿨존)에서는 시속 30km 이하 서행이 원칙이며, 신호등 없는 횡단보도 앞에서는 무조건 일시정지해야 합니다."
+    },
+    {
+        question: "앞선 우주순양함(앞차)과 충분한 안전거리를 유지해야 하는 가장 중요한 이유는 무엇일까요?",
+        options: [
+            "우주 연료를 절약하기 위해서",
+            "앞차가 갑자기 급정거했을 때 추돌 사고를 피할 제동거리를 확보하기 위해서",
+            "뒤차가 추월하기 쉽게 만들어 주기 위해서"
+        ],
+        answer: 1,
+        explanation: "운전자가 위험을 인지하고 브레이크를 밟아 차가 완전히 멈출 때까지의 정지거리가 필요하므로 항상 안전거리를 확보해야 합니다."
+    },
+    {
+        question: "우주 교차로에서 우회전을 하려고 할 때, 전방 차량 신호가 '적색(빨간불)'이라면 어떻게 해야 할까요?",
+        options: [
+            "멈추지 않고 그대로 우회전한다.",
+            "정지선·횡단보도 앞에서 반드시 일시정지한 후, 보행자와 다른 차량을 살피며 서행으로 우회전한다.",
+            "비상등을 켜고 빠르게 우회전한다."
+        ],
+        answer: 1,
+        explanation: "전방 차량 신호가 적색일 때는 우회전 전 정지선 앞에서 반드시 일시정지한 뒤 보행자 유무를 확인하고 서행해야 합니다."
+    },
+    {
+        question: "뒤에서 사이렌을 울리며 긴급 우주 구급선(긴급자동차)이 다가오고 있습니다. 올바른 양보 방법은?",
+        options: [
+            "구급선보다 더 빠르게 달려서 앞질러 간다.",
+            "교차로 한가운데 급브레이크를 밟아 차를 세운다.",
+            "도로의 가장자리(우측 궤도 등)로 피하여 진로를 양보한다."
+        ],
+        answer: 2,
+        explanation: "긴급자동차가 접근할 때는 교차로를 피해 도로 우측 가장자리로 일시정지하거나 진로를 양보해 생명의 골든타임을 지켜야 합니다."
+    },
+    {
+        question: "운석 폭풍이나 빗길·눈길처럼 노면이 미끄러울 때 올바른 안전운전 방법은?",
+        options: [
+            "평소보다 속도를 20~50% 줄여 감속 운전하고 안전거리를 2배 이상 확보한다.",
+            "접지력을 높이기 위해 평소보다 더 빠르게 달린다.",
+            "급제동과 급핸들 조작을 자주 한다."
+        ],
+        answer: 0,
+        explanation: "빗길·눈길이나 악천후에서는 제동거리가 평소보다 훨씬 길어지므로 감속 운전과 충분한 안전거리 유지가 필수입니다."
+    },
+    {
+        question: "어린이 통학 우주버스(노란색 스쿨버스)가 정차하여 점멸등을 켜고 있을 때 올바른 행동은?",
+        options: [
+            "중앙선을 침범해서라도 빠르게 추월한다.",
+            "통학버스에 이르기 전에 일시정지하여 안전을 확인한 후 서행으로 지나간다.",
+            "경적을 울리며 옆 차선으로 속도를 높여 지나간다."
+        ],
+        answer: 1,
+        explanation: "어린이 통학버스가 정차 중일 때는 어린이가 차 앞뒤로 갑자기 뛰어 나올 수 있으므로 반드시 일시정지 후 안전을 확인하고 서행해야 합니다."
+    },
+    {
+        question: "어두운 심우주 구간이나 터널 안을 주행할 때 반드시 켜야 하는 등화장치는?",
+        options: [
+            "전조등(헤드라이트)과 미등",
+            "실내등만 켜면 된다.",
+            "상향등(하이빔)만 계속 켜고 달린다."
+        ],
+        answer: 0,
+        explanation: "야간이나 터널에서는 내 시야 확보뿐 아니라 다른 운전자와 보행자에게 내 차의 위치를 알리기 위해 반드시 전조등을 켜야 합니다."
+    },
+    {
+        question: "우주 궤도(차선)를 변경할 때 방향지시등(깜빡이)을 켜는 올바른 타이밍은?",
+        options: [
+            "핸들을 꺾으면서 동시에 켠다.",
+            "차선 변경을 완료한 뒤에 켠다.",
+            "차선 변경 지점 30m(고속도로는 100m) 전부터 미리 켜서 주변 차량에 알린다."
+        ],
+        answer: 2,
+        explanation: "방향지시등은 일반 도로에서는 진로 변경 30m 전, 고속도로에서는 100m 전부터 미리 작동시켜 주변 차량이 대비할 수 있게 해야 합니다."
+    },
+    {
+        question: "우주 교차로에 접근하는 순간 신호등이 '황색(노란불)'으로 바뀌었습니다. 정지선 앞이라면 어떻게 해야 할까요?",
+        options: [
+            "가속 페달을 밟아 신호가 바뀌기 전에 통과한다.",
+            "정지선 직전에 안전하게 정지한다.",
+            "교차로 한가운데에 멈춰 선다."
+        ],
+        answer: 1,
+        explanation: "황색 신호는 '정지 신호'입니다. 정지선이나 횡단보도가 있을 때는 그 직전에 정지해야 하며, 이미 교차로에 진입한 경우에만 신속히 빠져나갑니다."
+    },
+    {
+        question: "우주선(자동차)에 탑승했을 때 안전벨트(안전띠) 착용에 대한 올바른 설명은?",
+        options: [
+            "운전자와 조수석만 매면 되고 뒷좌석은 매지 않아도 된다.",
+            "모든 도로에서 운전자와 동승자 전원이 좌석 안전벨트를 착용해야 합니다.",
+            "가까운 거리를 이동할 때는 매지 않아도 안전하다."
+        ],
+        answer: 1,
+        explanation: "모든 도로에서 전 좌석 안전띠 착용은 의무이며, 사고 발생 시 생명을 지켜주는 가장 기본적인 안전장치입니다."
+    },
+    {
+        question: "장시간 우주 비행(운전) 중 졸음이 오거나 피로가 몰려올 때 가장 안전한 대처법은?",
+        options: [
+            "창문을 조금 열고 한 손으로 운전하며 버틴다.",
+            "우주 휴게소나 졸음쉼터에 정차하여 충분히 휴식을 취한 뒤 다시 출발한다.",
+            "속도를 더 높여서 목적지에 빨리 도착한다."
+        ],
+        answer: 1,
+        explanation: "졸음운전은 음주운전만큼 위험합니다. 졸음이 올 때는 반드시 휴게소나 졸음쉼터에서 휴식을 취해야 합니다."
+    }
+];
+
+/**
+ * ============================================================================
+ * 우주 안전운전 레이싱 게임 엔진 (HTML5 Canvas + Web Audio + 반응형 멀티 컨트롤)
+ * ============================================================================
+ */
+(() => {
+    // DOM 요소 참조
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+
+    const hudScore = document.getElementById('hud-score');
+    const hudProgress = document.getElementById('hud-progress');
+    const hudTimer = document.getElementById('hud-timer');
+    const liveBanner = document.getElementById('live-banner');
+
+    const screenStart = document.getElementById('screen-start');
+    const screenQuiz = document.getElementById('screen-quiz');
+    const screenAccident = document.getElementById('screen-accident');
+    const screenResult = document.getElementById('screen-result');
+
+    const quizBadge = document.getElementById('quiz-badge');
+    const quizQuestion = document.getElementById('quiz-question');
+    const quizOptions = document.getElementById('quiz-options');
+
+    const accidentTitle = document.getElementById('accident-title');
+    const accidentDesc = document.getElementById('accident-desc');
+
+    const resultEmoji = document.getElementById('result-emoji');
+    const resultHeadline = document.getElementById('result-headline');
+    const resultSub = document.getElementById('result-sub');
+    const resultScore = document.getElementById('result-score');
+    const resultCorrect = document.getElementById('result-correct');
+    const resultWrongList = document.getElementById('result-wrong-list');
+
+    // 전면 카메라 관련 DOM
+    const btnWebcamToggle = document.getElementById('btn-webcam-toggle');
+    const webcamStatusDot = document.getElementById('webcam-status-dot');
+    const webcamPip = document.getElementById('webcam-pip');
+    const webcamVideo = document.getElementById('webcam-video');
+    const webcamGuide = document.getElementById('webcam-guide');
+
+    // 사운드 효과 (Tone.js 신디사이저)
+    let audioReady = false;
+    let synth = null;
+
+    function initAudio() {
+        if (audioReady) return;
+        try {
+            if (window.Tone) {
+                Tone.start();
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+                audioReady = true;
+            }
+        } catch (e) {
+            console.warn("오디오 초기화 생략:", e);
+        }
+    }
+
+    function playSound(type) {
+        if (!audioReady || !synth) return;
+        try {
+            const now = Tone.now();
+            if (type === 'move') {
+                synth.triggerAttackRelease("C5", "32n", now);
+            } else if (type === 'brake') {
+                synth.triggerAttackRelease("G3", "16n", now);
+            } else if (type === 'correct') {
+                synth.triggerAttackRelease(["C5", "E5", "G5"], "8n", now);
+            } else if (type === 'accident') {
+                synth.triggerAttackRelease(["F#3", "C3"], "4n", now);
+            } else if (type === 'win') {
+                synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "4n", now);
+            }
+        } catch (e) {}
+    }
+
+    // 게임 상수 및 상태
+    const TOTAL_MISSIONS = QUIZ_DATA.length;
+    const LANE_COUNT = 3;
+    const GAME_DURATION_SEC = 120; // 보통 난이도: 120초 제한시간
+
+    let gameState = 'START'; // 'START' | 'PLAYING' | 'QUIZ' | 'ACCIDENT' | 'RESULT'
+    let score = 0;
+    let completedMissions = 0;
+    let wrongRecords = [];
+    let shuffledQuizzes = [];
+    let remainingTime = GAME_DURATION_SEC;
+    let timerInterval = null;
+
+    // 캔버스 및 트랙 좌표
+    let canvasW = 0;
+    let canvasH = 0;
+    let roadLeft = 0;
+    let roadWidth = 0;
+    let laneWidth = 0;
+
+    let roadScrollY = 0;
+    let baseSpeed = 4.3;
+    let currentSpeed = 4.3;
+    let isBraking = false;
+
+    // 우주 배경 요소 (반짝이는 별빛, 행성, 성운)
+    let stars = [];
+    let planets = [];
+
+    // 플레이어 우주선
+    const player = {
+        lane: 1, // 0(좌), 1(중), 2(우)
+        x: 0,
+        targetX: 0,
+        y: 0,
+        width: 50,
+        height: 86
+    };
+
+    // 트랙 위 오브젝트 (운석 장애물, 서행 우주순양함, 레이저 횡단보도)
+    let obstacles = [];
+    let crosswalkEvent = null;
+    let distanceCounter = 0;
+    let nextEventDistance = 720;
+    let obstacleTimer = 0;
+
+    // 시각 효과 파티클
+    let particles = [];
+
+    // 우주 배경 별 및 행성 초기화
+    function initSpaceBackdrop() {
+        stars = [];
+        for (let i = 0; i < 75; i++) {
+            stars.push({
+                x: Math.random() * canvasW,
+                y: Math.random() * canvasH,
+                size: Math.random() * 2.3 + 0.8,
+                speedFactor: Math.random() * 0.45 + 0.15,
+                alpha: Math.random() * 0.8 + 0.2,
+                twinkleSpeed: Math.random() * 0.05 + 0.02
+            });
+        }
+
+        planets = [
+            {
+                x: canvasW * 0.12,
+                y: canvasH * 0.22,
+                radius: Math.min(36, canvasW * 0.055),
+                color1: '#38bdf8',
+                color2: '#1d4ed8',
+                hasRing: true,
+                speedFactor: 0.08
+            },
+            {
+                x: canvasW * 0.88,
+                y: canvasH * 0.56,
+                radius: Math.min(28, canvasW * 0.045),
+                color1: '#f472b6',
+                color2: '#7e22ce',
+                hasRing: false,
+                speedFactor: 0.05
+            }
+        ];
+    }
+
+    // 반응형 캔버스 리사이즈
+    function resizeCanvas() {
+        const rect = container.getBoundingClientRect();
+        canvasW = rect.width;
+        canvasH = rect.height;
+        canvas.width = canvasW;
+        canvas.height = canvasH;
+
+        const sideMargin = Math.max(26, canvasW * 0.11);
+        roadLeft = sideMargin;
+        roadWidth = canvasW - sideMargin * 2;
+        laneWidth = roadWidth / LANE_COUNT;
+
+        player.width = Math.min(58, Math.max(38, laneWidth * 0.54));
+        player.height = player.width * 1.75;
+        player.y = canvasH - player.height - Math.max(22, canvasH * 0.05);
+        player.targetX = getLaneCenterX(player.lane);
+        if (gameState === 'START') {
+            player.x = player.targetX;
+        }
+
+        initSpaceBackdrop();
+    }
+
+    function getLaneCenterX(laneIndex) {
+        return roadLeft + laneWidth * (laneIndex + 0.5);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 배열 랜덤 셔플
+    function shuffleArray(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+    }
+
+    // 제한시간 타이머 관리
+    function startTimer() {
+        stopTimer();
+        timerInterval = setInterval(() => {
+            if (gameState === 'PLAYING') {
+                remainingTime--;
+                updateHUD();
+                if (remainingTime <= 0) {
+                    stopTimer();
+                    showFinalResult(completedMissions >= TOTAL_MISSIONS);
+                }
+            }
+        }, 1000);
+    }
+
+    function stopTimer() {
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+    }
+
+    // 게임 시작
+    function startGame() {
+        initAudio();
+        score = 0;
+        completedMissions = 0;
+        wrongRecords = [];
+        shuffledQuizzes = shuffleArray(QUIZ_DATA);
+        remainingTime = GAME_DURATION_SEC;
+
+        player.lane = 1;
+        player.targetX = getLaneCenterX(1);
+        player.x = player.targetX;
+
+        obstacles = [];
+        crosswalkEvent = null;
+        particles = [];
+        distanceCounter = 0;
+        nextEventDistance = 680;
+        obstacleTimer = 0;
+        isBraking = false;
+        currentSpeed = baseSpeed;
+
+        updateHUD();
+        hideBanner();
+
+        screenStart.classList.add('hidden');
+        screenQuiz.classList.add('hidden');
+        screenAccident.classList.add('hidden');
+        screenResult.classList.add('hidden');
+
+        gameState = 'PLAYING';
+        startTimer();
+        playSound('move');
+    }
+
+    function updateHUD() {
+        hudScore.textContent = `${score.toLocaleString()}점`;
+        hudProgress.textContent = `${completedMissions} / ${TOTAL_MISSIONS}`;
+        if (hudTimer) {
+            hudTimer.textContent = `${remainingTime}초`;
+            if (remainingTime <= 20) {
+                hudTimer.classList.add('text-rose-600');
+            } else {
+                hudTimer.classList.remove('text-rose-600');
+            }
+        }
+    }
+
+    function showBanner(text, bgClass = 'bg-amber-400 text-slate-900') {
+        liveBanner.className = `absolute top-3 left-1/2 -translate-x-1/2 w-[92%] max-w-md ${bgClass} font-black text-sm sm:text-lg px-4 py-2.5 rounded-2xl shadow-lg border-2 border-white text-center z-10 transition-all`;
+        liveBanner.textContent = text;
+        liveBanner.classList.remove('hidden');
+    }
+
+    function hideBanner() {
+        liveBanner.classList.add('hidden');
+    }
+
+    // 좌/우 차선 이동
+    function moveLeft() {
+        if (gameState !== 'PLAYING') return;
+        if (player.lane > 0) {
+            player.lane--;
+            player.targetX = getLaneCenterX(player.lane);
+            playSound('move');
+        }
+    }
+
+    function moveRight() {
+        if (gameState !== 'PLAYING') return;
+        if (player.lane < LANE_COUNT - 1) {
+            player.lane++;
+            player.targetX = getLaneCenterX(player.lane);
+            playSound('move');
+        }
+    }
+
+    // 브레이크(정지) 제어
+    function setBraking(active) {
+        if (gameState !== 'PLAYING') {
+            isBraking = false;
+            return;
+        }
+        if (active && !isBraking) {
+            playSound('brake');
+        }
+        isBraking = active;
+        const btnBrake = document.getElementById('btn-brake');
+        if (active) {
+            btnBrake.classList.add('pressed', 'ring-4', 'ring-rose-300');
+        } else {
+            btnBrake.classList.remove('pressed', 'ring-4', 'ring-rose-300');
+        }
+    }
+
+    // 장애물(운석 & 서행 우주순양함) 생성
+    function spawnObstacle() {
+        if (crosswalkEvent) return;
+
+        const lane = Math.floor(Math.random() * LANE_COUNT);
+        const tooClose = obstacles.some(o => o.y < 170 && o.lane === lane);
+        if (tooClose) return;
+
+        const isShip = Math.random() < 0.55; // 55% 서행 우주순양함, 45% 부유 운석
+        const w = player.width * (isShip ? 0.96 : 0.88);
+        const h = isShip ? player.height * 0.94 : player.width * 0.88;
+
+        const shipColors = ['#60a5fa', '#34d399', '#fbbf24', '#c084fc', '#f472b6'];
+        const color = shipColors[Math.floor(Math.random() * shipColors.length)];
+
+        const craterAngles = [];
+        for (let a = 0; a < 8; a++) {
+            craterAngles.push(0.8 + Math.random() * 0.35);
+        }
+
+        obstacles.push({
+            type: isShip ? 'ship' : 'asteroid',
+            lane: lane,
+            x: getLaneCenterX(lane),
+            y: -h - 20,
+            width: w,
+            height: h,
+            speed: isShip ? baseSpeed * 0.45 : 0,
+            color: color,
+            rotation: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 0.04,
+            craterAngles: craterAngles,
+            warned: false
+        });
+    }
+
+    // 레이저 횡단보도 이벤트 생성
+    function spawnCrosswalkEvent() {
+        crosswalkEvent = {
+            y: -140,
+            height: 75,
+            stoppedTime: 0,
+            requiredStopFrames: 30, // 약 0.5초 정지선 앞 일시정지
+            passed: false
+        };
+        showBanner("🛑 전방 레이저 횡단보도! 정지선 앞에서 [정지]를 눌러 일시정지하세요!", "bg-amber-400 text-slate-900");
+    }
+
+    // 안전사고 발생 시 즉시 게임 일시정지(스톱) 및 피드백 모달 표시
+    function triggerAccident(title, explanation) {
+        gameState = 'ACCIDENT';
+        isBraking = false;
+        stopTimer();
+        hideBanner();
+        playSound('accident');
+
+        for (let i = 0; i < 26; i++) {
+            particles.push({
+                x: player.x,
+                y: player.y,
+                vx: (Math.random() - 0.5) * 11,
+                vy: (Math.random() - 0.5) * 11,
+                size: Math.random() * 8 + 4,
+                color: i % 2 === 0 ? '#ef4444' : '#38bdf8',
+                life: 45
+            });
+        }
+
+        wrongRecords.push({
+            title: `[안전사고] ${title}`,
+            detail: explanation
+        });
+
+        accidentTitle.textContent = title;
+        accidentDesc.textContent = explanation;
+        screenAccident.classList.remove('hidden');
+    }
+
+    // 교통질서 퀴즈 미션 팝업 열기
+    function openQuizMission() {
+        gameState = 'QUIZ';
+        isBraking = false;
+        hideBanner();
+
+        const currentQuiz = shuffledQuizzes[completedMissions];
+        quizBadge.textContent = `🛸 우주 교통질서 미션 ${completedMissions + 1} / ${TOTAL_MISSIONS}`;
+        quizQuestion.textContent = currentQuiz.question;
+
+        quizOptions.innerHTML = '';
+        currentQuiz.options.forEach((optText, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-left bg-sky-50 hover:bg-sky-100 active:bg-sky-200 border-2 border-sky-200 hover:border-sky-400 rounded-2xl p-4 text-base sm:text-lg font-bold text-slate-800 transition flex items-start gap-3';
+            btn.innerHTML = `
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-sky-600 text-white font-black flex items-center justify-center shrink-0 text-sm sm:text-base mt-0.5">${idx + 1}</span>
+                <span class="break-keep">${optText}</span>
+            `;
+            btn.addEventListener('click', () => handleQuizAnswer(idx, currentQuiz));
+            quizOptions.appendChild(btn);
+        });
+
+        screenQuiz.classList.remove('hidden');
+    }
+
+    // 퀴즈 정답 판정
+    function handleQuizAnswer(selectedIndex, quizObj) {
+        screenQuiz.classList.add('hidden');
+
+        if (selectedIndex === quizObj.answer) {
+            score += 100;
+            completedMissions++;
+            updateHUD();
+            playSound('correct');
+
+            if (completedMissions >= TOTAL_MISSIONS) {
+                stopTimer();
+                showFinalResult(true);
+            } else {
+                showBanner(`⭕ 정답입니다! (+100점) 안전운전을 계속하세요!`, "bg-emerald-500 text-white");
+                setTimeout(() => {
+                    if (gameState === 'PLAYING') hideBanner();
+                }, 1800);
+
+                crosswalkEvent = null;
+                nextEventDistance = distanceCounter + 680;
+                gameState = 'PLAYING';
+            }
+        } else {
+            triggerAccident(
+                "교통질서 판단 오류로 인한 위험 상황!",
+                `[문제] ${quizObj.question}\n👉 정답: "${quizObj.options[quizObj.answer]}"\n💡 해설: ${quizObj.explanation}`
+            );
+        }
+    }
+
+    // 최종 결과 및 오답 노트 화면
+    function showFinalResult(isClear) {
+        gameState = 'RESULT';
+        stopTimer();
+        hideBanner();
+        screenAccident.classList.add('hidden');
+        screenQuiz.classList.add('hidden');
+
+        if (isClear) {
+            playSound('win');
+            resultEmoji.textContent = "🏆";
+            resultHeadline.textContent = "우주 안전운전 코스 완주 성공!";
+            resultHeadline.className = "font-title text-3xl sm:text-4xl text-emerald-600";
+            resultSub.textContent = "모든 우주 교통질서 미션을 완벽하게 통과했습니다!";
+        } else {
+            resultEmoji.textContent = "📋";
+            resultHeadline.textContent = "우주 안전운전 주행 종료";
+            resultHeadline.className = "font-title text-3xl sm:text-4xl text-rose-600";
+            resultSub.textContent = "아래 복습 목록을 확인하고 다시 도전해 보세요!";
+        }
+
+        resultScore.textContent = `${score.toLocaleString()}점`;
+        resultCorrect.textContent = `${completedMissions} / ${TOTAL_MISSIONS}개`;
+
+        resultWrongList.innerHTML = '';
+        if (wrongRecords.length === 0) {
+            resultWrongList.innerHTML = `
+                <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 text-center">
+                    <p class="text-base sm:text-lg font-black text-emerald-700">🎉 단 한 번의 사고나 오답 없이 완벽하게 주행했습니다!</p>
+                </div>
+            `;
+        } else {
+            wrongRecords.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'bg-rose-50 border-2 border-rose-200 rounded-2xl p-3.5 text-left';
+                card.innerHTML = `
+                    <div class="text-sm sm:text-base font-black text-rose-700 mb-1">${item.title}</div>
+                    <div class="text-xs sm:text-sm font-bold text-slate-700 whitespace-pre-line leading-relaxed break-keep">${item.detail}</div>
+                `;
+                resultWrongList.appendChild(card);
+            });
+        }
+
+        screenResult.classList.remove('hidden');
+    }
+
+    // ========================================================================
+    // 메인 게임 업데이트 루프
+    // ========================================================================
+    function update() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life--;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (gameState !== 'PLAYING') return;
+
+        // 브레이크 감속 및 주행 가속
+        const targetSpeed = isBraking ? 0 : baseSpeed + (completedMissions * 0.14);
+        currentSpeed += (targetSpeed - currentSpeed) * 0.18;
+        if (currentSpeed < 0.08 && isBraking) currentSpeed = 0;
+
+        roadScrollY = (roadScrollY + currentSpeed) % 80;
+        distanceCounter += currentSpeed;
+
+        // 부드러운 차선 이동
+        player.x += (player.targetX - player.x) * 0.22;
+
+        // 레이저 횡단보도 이벤트 생성 체크
+        if (!crosswalkEvent && distanceCounter >= nextEventDistance && obstacles.length === 0) {
+            spawnCrosswalkEvent();
+        }
+
+        // 운석 및 우주순양함 생성 타이머
+        if (!crosswalkEvent && currentSpeed > 0.5) {
+            obstacleTimer += currentSpeed;
+            const spawnInterval = Math.max(230, 340 - completedMissions * 8);
+            if (obstacleTimer >= spawnInterval) {
+                obstacleTimer = 0;
+                spawnObstacle();
+            }
+        }
+
+        // 레이저 횡단보도 정지 판정
+        if (crosswalkEvent) {
+            crosswalkEvent.y += currentSpeed;
+            const stopLineY = crosswalkEvent.y + crosswalkEvent.height + 12;
+            const playerFrontY = player.y - player.height / 2;
+            const distToStopLine = playerFrontY - stopLineY;
+
+            // 정지선 전방 안전 정지 구간
+            if (!crosswalkEvent.passed && distToStopLine > -15 && distToStopLine < 155) {
+                if (currentSpeed <= 0.2) {
+                    crosswalkEvent.stoppedTime++;
+                    const pct = Math.min(100, Math.round((crosswalkEvent.stoppedTime / crosswalkEvent.requiredStopFrames) * 100));
+                    showBanner(`✅ 일시정지 확인 중... (${pct}%)`, "bg-emerald-500 text-white");
+
+                    if (crosswalkEvent.stoppedTime >= crosswalkEvent.requiredStopFrames) {
+                        crosswalkEvent.passed = true;
+                        score += 50;
+                        updateHUD();
+                        openQuizMission();
+                        return;
+                    }
+                }
+            }
+
+            // 정지하지 않고 횡단보도를 무단 통과한 경우 -> 안전사고!
+            if (!crosswalkEvent.passed && playerFrontY < crosswalkEvent.y - 10) {
+                triggerAccident(
+                    "레이저 횡단보도 일시정지 의무 위반!",
+                    "횡단보도 정지선 앞에서는 반드시 브레이크(스페이스바 또는 정지 버튼)를 밟아 일시정지하여 우주 보행자(🧑‍🚀)의 안전을 확인해야 합니다."
+                );
+                return;
+            }
+        }
+
+        // 장애물(운석) 및 서행 우주순양함 이동 + 안전거리/충돌 판정
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            const obs = obstacles[i];
+            obs.y += (currentSpeed - obs.speed);
+            obs.rotation += obs.rotSpeed;
+
+            if (obs.y > canvasH + 100) {
+                obstacles.splice(i, 1);
+                continue;
+            }
+
+            // 앞선 우주순양함 안전거리 경고
+            if (obs.type === 'ship' && obs.lane === player.lane) {
+                const gap = (player.y - player.height / 2) - (obs.y + obs.height / 2);
+                if (gap > 0 && gap < 115 && !obs.warned && !crosswalkEvent) {
+                    obs.warned = true;
+                    showBanner("⚠️ 앞 우주순양함과 안전거리 위험! 차선을 바꾸거나 감속하세요!", "bg-amber-400 text-slate-900");
+                    setTimeout(() => {
+                        if (gameState === 'PLAYING' && !crosswalkEvent) hideBanner();
+                    }, 1600);
+                }
+            }
+
+            // 충돌 판정
+            const hitMarginX = 8;
+            const hitMarginY = 8;
+            const isColliding =
+                Math.abs(player.x - obs.x) < (player.width / 2 + obs.width / 2 - hitMarginX) &&
+                Math.abs(player.y - obs.y) < (player.height / 2 + obs.height / 2 - hitMarginY);
+
+            if (isColliding) {
+                if (obs.type === 'ship') {
+                    triggerAccident(
+                        "안전거리 미확보! 앞 우주순양함 추돌 사고!",
+                        "주행 중에는 앞차가 갑자기 멈추더라도 피할 수 있도록 충분한 안전거리를 유지하고, 미리 방향지시등을 켜고 차선을 변경해야 합니다."
+                    );
+                } else {
+                    triggerAccident(
+                        "전방 주시 태만! 부유 운석(소행성) 충돌 사고!",
+                        "전방에 운석이나 도로 위 장애물을 발견하면 미리 감속하고 안전한 차선으로 회피해야 합니다."
+                    );
+                }
+                return;
+            }
+        }
+    }
+
+    // ========================================================================
+    // 렌더링 함수 (우주 배경 + 시안 네온 발광 우주 하이웨이 + 우주선/운석)
+    // ========================================================================
+    function draw() {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+
+        // 1. 깊은 우주 배경 그라데이션
+        const spaceGrad = ctx.createLinearGradient(0, 0, 0, canvasH);
+        spaceGrad.addColorStop(0, '#090d16');
+        spaceGrad.addColorStop(0.5, '#111827');
+        spaceGrad.addColorStop(1, '#1e1b4b');
+        ctx.fillStyle = spaceGrad;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+
+        // 은은한 우주 성운 빛무리
+        const nebulaGrad = ctx.createRadialGradient(canvasW * 0.2, canvasH * 0.3, 10, canvasW * 0.2, canvasH * 0.3, canvasW * 0.55);
+        nebulaGrad.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+        nebulaGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = nebulaGrad;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+
+        // 2. 반짝이는 별빛 스크롤
+        stars.forEach(star => {
+            if (gameState === 'PLAYING') {
+                star.y += currentSpeed * star.speedFactor;
+                if (star.y > canvasH) {
+                    star.y = 0;
+                    star.x = Math.random() * canvasW;
+                }
+            }
+            star.alpha += star.twinkleSpeed;
+            const twinkle = 0.5 + Math.abs(Math.sin(star.alpha)) * 0.5;
+            ctx.fillStyle = `rgba(255, 255, 255, ${twinkle})`;
+            ctx.beginPath();
+            ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // 3. 원경 행성 및 토성 고리
+        planets.forEach(p => {
+            if (gameState === 'PLAYING') {
+                p.y += currentSpeed * p.speedFactor;
+                if (p.y - p.radius * 2 > canvasH) {
+                    p.y = -p.radius * 2;
+                }
+            }
+            ctx.save();
+            const pGrad = ctx.createLinearGradient(p.x - p.radius, p.y - p.radius, p.x + p.radius, p.y + p.radius);
+            pGrad.addColorStop(0, p.color1);
+            pGrad.addColorStop(1, p.color2);
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (p.hasRing) {
+                ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.ellipse(p.x, p.y, p.radius * 1.65, p.radius * 0.45, -0.35, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        });
+
+        // 4. 시안 네온 우주 하이웨이 트랙 본체
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(roadLeft, 0, roadWidth, canvasH);
+
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.06)';
+        ctx.fillRect(roadLeft, 0, roadWidth, canvasH);
+
+        // 5. 외곽 시안(Cyan) 네온 발광 가드레일
+        ctx.save();
+        ctx.shadowColor = '#22d3ee';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(roadLeft, 0, 5, canvasH);
+        ctx.fillRect(roadLeft + roadWidth - 5, 0, 5, canvasH);
+        ctx.restore();
+
+        // 6. 3차선 궤도 구분 네온 점선
+        ctx.save();
+        ctx.fillStyle = '#a5f3fc';
+        for (let lane = 1; lane < LANE_COUNT; lane++) {
+            const lineX = roadLeft + laneWidth * lane - 2.5;
+            for (let y = -80 + roadScrollY; y < canvasH; y += 80) {
+                ctx.fillRect(lineX, y, 5, 42);
+            }
+        }
+        ctx.restore();
+
+        // 7. 고휘도 레이저 횡단보도 및 우주복 보행자(🧑‍🚀)
+        if (crosswalkEvent) {
+            const cw = crosswalkEvent;
+            ctx.save();
+            ctx.shadowColor = '#34d399';
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = '#ecfdf5';
+            const stripeCount = 7;
+            const stripeW = (roadWidth - 36) / (stripeCount * 2 - 1);
+            for (let s = 0; s < stripeCount; s++) {
+                const sx = roadLeft + 18 + s * stripeW * 2;
+                ctx.fillRect(sx, cw.y, stripeW, cw.height);
+            }
+
+            // 정지선
+            const stopLineY = cw.y + cw.height + 12;
+            ctx.shadowColor = '#facc15';
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(roadLeft + 8, stopLineY, roadWidth - 16, 8);
+            ctx.restore();
+
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 14px "Noto Sans KR"';
+            ctx.textAlign = 'center';
+            ctx.fillText('▲ 우주 정지선 (일시정지) ▲', roadLeft + roadWidth / 2, stopLineY + 25);
+
+            // 우주복 보행자 아이콘
+            ctx.font = '28px sans-serif';
+            ctx.fillText('🧑‍🚀', roadLeft - 6, cw.y + cw.height / 2 + 10);
+        }
+
+        // 8. 부유 운석 및 서행 우주순양함 렌더링
+        obstacles.forEach(obs => {
+            if (obs.type === 'ship') {
+                drawSpaceship(obs.x, obs.y, obs.width, obs.height, obs.color, false);
+            } else {
+                drawAsteroid(obs.x, obs.y, obs.width, obs.rotation, obs.craterAngles);
+            }
+        });
+
+        // 9. 플레이어 안전운전 우주선 렌더링
+        drawSpaceship(player.x, player.y, player.width, player.height, '#0ea5e9', true);
+
+        // 10. 충돌 스파크 파티클
+        particles.forEach(p => {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+    }
+
+    // 우주선(Spaceship) 탑다운 렌더링
+    function drawSpaceship(cx, cy, w, h, bodyColor, isPlayer) {
+        const left = cx - w / 2;
+        const top = cy - h / 2;
+
+        ctx.save();
+
+        // 하단 추진 불꽃
+        if (currentSpeed > 0.3 || !isPlayer) {
+            const flameLen = isPlayer ? (isBraking ? 4 : 15 + Math.random() * 8) : 10 + Math.random() * 5;
+            ctx.fillStyle = isPlayer ? '#22d3ee' : '#fb923c';
+            ctx.beginPath();
+            ctx.moveTo(cx - w * 0.24, top + h - 4);
+            ctx.lineTo(cx - w * 0.14, top + h + flameLen);
+            ctx.lineTo(cx - w * 0.04, top + h - 4);
+            ctx.moveTo(cx + w * 0.04, top + h - 4);
+            ctx.lineTo(cx + w * 0.14, top + h + flameLen);
+            ctx.lineTo(cx + w * 0.24, top + h - 4);
+            ctx.fill();
+        }
+
+        // 델타 날개
+        ctx.fillStyle = isPlayer ? '#0284c7' : bodyColor;
+        ctx.beginPath();
+        ctx.moveTo(cx, top + h * 0.25);
+        ctx.lineTo(left - 5, top + h * 0.78);
+        ctx.lineTo(left + w + 5, top + h * 0.78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // 메인 동체
+        ctx.fillStyle = isPlayer ? '#f8fafc' : bodyColor;
+        ctx.beginPath();
+        ctx.moveTo(cx, top);
+        ctx.quadraticCurveTo(left + w, top + h * 0.3, left + w * 0.85, top + h * 0.92);
+        ctx.lineTo(left + w * 0.15, top + h * 0.92);
+        ctx.quadraticCurveTo(left, top + h * 0.3, cx, top);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = isPlayer ? '#22d3ee' : '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 조종석 캐노피
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(cx, top + h * 0.38, w * 0.22, h * 0.16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // 플레이어 우주선 '안전' 라벨
+        if (isPlayer) {
+            ctx.fillStyle = '#0369a1';
+            ctx.font = `900 ${Math.max(10, Math.floor(w * 0.22))}px "Noto Sans KR"`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('안전', cx, top + h * 0.68);
+        }
+
+        // 전조등
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(cx, top + 6, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 브레이크등
+        if (isPlayer && isBraking) {
+            ctx.fillStyle = '#ff1e1e';
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 14;
+        } else {
+            ctx.fillStyle = '#991b1b';
+            ctx.shadowBlur = 0;
+        }
+        ctx.fillRect(left + w * 0.2, top + h * 0.88, w * 0.22, 5);
+        ctx.fillRect(left + w * 0.58, top + h * 0.88, w * 0.22, 5);
+
+        ctx.restore();
+    }
+
+    // 회전하는 운석(소행성) 렌더링
+    function drawAsteroid(cx, cy, size, rotation, craterAngles) {
+        const radius = size * 0.48;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotation);
+
+        ctx.fillStyle = '#78716c';
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        const points = craterAngles.length;
+        for (let i = 0; i < points; i++) {
+            const angle = (i / points) * Math.PI * 2;
+            const r = radius * craterAngles[i];
+            const px = Math.cos(angle) * r;
+            const py = Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 운석 크레이터
+        ctx.fillStyle = '#57534e';
+        ctx.beginPath();
+        ctx.arc(-radius * 0.25, -radius * 0.2, radius * 0.22, 0, Math.PI * 2);
+        ctx.arc(radius * 0.28, radius * 0.18, radius * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    // 메인 애니메이션 루프
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // ========================================================================
+    // 멀티 컨트롤 입력 바인딩 (마우스, 터치, 키보드, 즉시 시작 단축키)
+    // ========================================================================
+    document.getElementById('btn-start-game').addEventListener('click', startGame);
+    document.getElementById('btn-restart').addEventListener('click', startGame);
+    document.getElementById('btn-to-result').addEventListener('click', () => showFinalResult(false));
+
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+    const btnBrake = document.getElementById('btn-brake');
+
+    btnLeft.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        moveLeft();
+    });
+
+    btnRight.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        moveRight();
+    });
+
+    btnBrake.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        setBraking(true);
+    });
+    window.addEventListener('pointerup', () => setBraking(false));
+    window.addEventListener('pointercancel', () => setBraking(false));
+
+    // 트랙 직접 클릭/터치 시 좌·중·우 차선 이동
+    canvas.addEventListener('pointerdown', (e) => {
+        if (gameState !== 'PLAYING') return;
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+
+        // 트랙 내 클릭한 위치가 속한 차선으로 직접 이동하거나 좌/우 이동
+        if (clickX >= roadLeft && clickX <= roadLeft + roadWidth) {
+            const clickedLane = Math.floor((clickX - roadLeft) / laneWidth);
+            const clampedLane = Math.max(0, Math.min(LANE_COUNT - 1, clickedLane));
+            if (clampedLane !== player.lane) {
+                player.lane = clampedLane;
+                player.targetX = getLaneCenterX(player.lane);
+                playSound('move');
+            }
+        } else if (clickX < player.x) {
+            moveLeft();
+        } else {
+            moveRight();
+        }
+    });
+
+    // 키보드 조작 (첫 화면 스페이스바/엔터 즉시 시작 + 방향키/A·D + 스페이스바 정지)
+    window.addEventListener('keydown', (e) => {
+        // 첫 시작 화면에서 스페이스바나 엔터키 누르면 즉시 게임 출발
+        if (gameState === 'START' && (e.code === 'Space' || e.code === 'Enter')) {
+            e.preventDefault();
+            startGame();
+            return;
+        }
+
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+            moveLeft();
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+            moveRight();
+        } else if (e.code === 'Space') {
+            if (gameState === 'PLAYING') {
+                e.preventDefault();
+                setBraking(true);
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+            setBraking(false);
+        }
+    });
+
+    // ========================================================================
+    // [선택 기능] 전면 카메라 조종 모듈 (facingMode: 'user', playsinline, muted)
+    // ========================================================================
+    let webcamActive = false;
+    let webcamStream = null;
+    const motionCanvas = document.createElement('canvas');
+    const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+    let webcamInterval = null;
+    let lastCamMoveTime = 0;
+
+    btnWebcamToggle.addEventListener('click', async () => {
+        if (webcamActive) {
+            stopWebcamMode();
+        } else {
+            await startWebcamMode();
+        }
+    });
+
+    async function startWebcamMode() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showBanner("📷 이 기기에서는 카메라를 지원하지 않아 터치/키보드로 진행합니다.", "bg-slate-700 text-white");
+            setTimeout(hideBanner, 2500);
+            return;
+        }
+
+        try {
+            webcamStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'user', width: 160, height: 120 },
+                audio: false
+            });
+            webcamVideo.srcObject = webcamStream;
+            webcamVideo.setAttribute('playsinline', '');
+            webcamVideo.muted = true;
+            await webcamVideo.play();
+
+            webcamActive = true;
+            webcamPip.classList.remove('hidden');
+            webcamStatusDot.classList.replace('bg-slate-400', 'bg-emerald-500');
+
+            motionCanvas.width = 64;
+            motionCanvas.height = 48;
+
+            webcamInterval = setInterval(() => {
+                if (!webcamActive || gameState !== 'PLAYING') return;
+                motionCtx.drawImage(webcamVideo, 0, 0, 64, 48);
+                const frame = motionCtx.getImageData(0, 0, 64, 48).data;
+
+                let leftWeight = 0;
+                let rightWeight = 0;
+                for (let y = 0; y < 48; y++) {
+                    for (let x = 0; x < 64; x++) {
+                        const i = (y * 64 + x) * 4;
+                        const brightness = (frame[i] + frame[i + 1] + frame[i + 2]) / 3;
+                        if (brightness < 110) {
+                            if (x > 36) leftWeight++;
+                            else if (x < 28) rightWeight++;
+                        }
+                    }
+                }
+
+                const now = Date.now();
+                if (now - lastCamMoveTime > 650) {
+                    if (leftWeight > rightWeight + 90) {
+                        moveLeft();
+                        webcamGuide.textContent = "◀ 왼쪽 기울기 감지!";
+                        lastCamMoveTime = now;
+                    } else if (rightWeight > leftWeight + 90) {
+                        moveRight();
+                        webcamGuide.textContent = "▶ 오른쪽 기울기 감지!";
+                        lastCamMoveTime = now;
+                    } else {
+                        webcamGuide.textContent = "중앙 유지 중";
+                    }
+                }
+            }, 150);
+
+        } catch (err) {
+            console.warn("카메라 권한 거부 또는 장치 없음:", err);
+            showBanner("📷 카메라 권한이 없어 마우스·터치·키보드로 계속합니다.", "bg-slate-700 text-white");
+            setTimeout(hideBanner, 2500);
+        }
+    }
+
+    function stopWebcamMode() {
+        webcamActive = false;
+        if (webcamInterval) clearInterval(webcamInterval);
+        if (webcamStream) {
+            webcamStream.getTracks().forEach(track => track.stop());
+            webcamStream = null;
+        }
+        webcamPip.classList.add('hidden');
+        webcamStatusDot.classList.replace('bg-emerald-500', 'bg-slate-400');
+    }
+
+    // 윈도우 로드 시 게임 루프 시작
+    window.onload = function () {
+        resizeCanvas();
+        gameLoop();
+    };
+})();
+</script>
+</body>
+</html>
